@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>look up: admin</title>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Special+Elite&display=swap" rel="stylesheet">
+<style>
+:root{--night:#180a2a;--plum:#3d1a5b;--lilac:#b795d4;--paper:#efe3f6;--ink:#27103c;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:520px;padding:20px 16px 48px;background:var(--night);color:var(--paper);font:15px/1.45 'Special Elite',monospace}
+h1{font:700 40px Caveat,cursive;margin:0 0 12px}
+input{display:block;width:100%;margin:8px 0;padding:12px;border:0;background:var(--paper);color:var(--ink);font:16px 'Special Elite',monospace}
+button{font:inherit;padding:10px 14px;border:0;background:var(--plum);color:var(--paper);cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid #fff}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px}
+nav button[aria-pressed=true]{background:var(--paper);color:var(--ink)}
+article{background:var(--paper);color:var(--ink);padding:14px;margin-bottom:14px}
+article p{margin:0 0 8px;font:700 24px/1.2 Caveat,cursive;white-space:pre-wrap;overflow-wrap:anywhere}
+article small{display:block;margin-bottom:8px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<h1>look up: admin</h1>
+<form id="login">
+  <input id="email" type="email" placeholder="email" autocomplete="username" required>
+  <input id="pass" type="password" placeholder="password" autocomplete="current-password" required>
+  <button>Log in</button>
+</form>
+<div id="panel" hidden>
+  <nav>
+    <button data-tab="wishes">Wishes</button>
+    <button data-tab="date_invites">Dates</button>
+    <button id="refresh">Refresh</button>
+    <button id="logout">Log out</button>
+  </nav>
+  <div id="list"></div>
+</div>
+<p id="msg" role="status"></p>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const db = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_KEY);
+let tab = 'wishes', run = 0;
+const add = (parent, tag, text) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; parent.append(e); return e; };
+
+async function load(){
+  const mine = ++run, table = tab, list = $('#list');
+  document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === table));
+  list.textContent = 'Loading…';
+  const {data, error} = await db.from(table).select('*').order('created_at', {ascending:false}).limit(100);
+  if (mine !== run) return;
+  list.textContent = '';
+  if (error){ list.textContent = 'Could not load: ' + error.message; return; }
+  if (!data.length){ list.textContent = 'Nothing here yet.'; return; }
+  for (const row of data){
+    const card = add(list, 'article');
+    add(card, 'small', new Date(row.created_at).toLocaleString());
+    if (table === 'wishes') add(card, 'p', row.text);
+    if (table === 'date_invites') add(card, 'p', `${row.when_date} at ${row.when_time.slice(0,5)}`);
+    add(card, 'button', 'Delete').onclick = async () => {
+      if (!confirm('Delete this for good?')) return;
+      const {error} = await db.from(table).delete().eq('id', row.id);
+      if (error) alert(error.message); else load();
+    };
+  }
+}
+function show(session){
+  $('#login').hidden = !!session; $('#panel').hidden = !session;
+  if (session) load(); else $('#list').textContent = '';
+}
+$('#login').onsubmit = async e => {
+  e.preventDefault(); $('#msg').textContent = 'Logging in…';
+  const {data, error} = await db.auth.signInWithPassword({email:$('#email').value, password:$('#pass').value});
+  $('#msg').textContent = error ? error.message : '';
+  if (!error) show(data.session);
+};
+$('#logout').onclick = async () => { await db.auth.signOut(); show(null); };
+$('#refresh').onclick = load;
+document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; load(); });
+db.auth.getSession().then(({data}) => show(data.session));
+</script>
+</body>
+</html>
